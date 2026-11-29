@@ -14,6 +14,10 @@ function cancelledResult(questions: Question[]) {
   };
 }
 
+/** Wording shared with ZCode's AskUserQuestion, which has a larger user base; keep it in sync. */
+const NO_ANSWERS_TEXT =
+  "The user did not provide answers to these questions. Continue using your best judgment; do not treat this as a rejection or invent a user preference.";
+
 /** Per-call timeoutMs wins; then settings `askUserQuestion.timeoutMs` (project over user); then env. 0 or absent waits forever. */
 function resolveTimeoutMs(pi: ExtensionAPI, requested?: number): number {
   if (requested !== undefined) return requested;
@@ -105,19 +109,8 @@ Always use this tool instead of asking questions in plain text — it provides a
       }
 
       if (result?.timedOut) {
-        const minutes = Math.round(
-          resolveTimeoutMs(pi, params.timeoutMs) / 60_000,
-        );
         return {
-          content: [
-            {
-              type: "text",
-              text:
-                `No answer within ${minutes} min: the user is considered AFK (timedOut: true). ` +
-                "This is not an answer and not an approval. Continue only with work that is already authorized; " +
-                "park anything that needed the user's choice and say so in your report.",
-            },
-          ],
+          content: [{ type: "text", text: NO_ANSWERS_TEXT }],
           details: result satisfies Result,
         };
       }
@@ -126,13 +119,20 @@ Always use this tool instead of asking questions in plain text — it provides a
         return cancelledResult(params.questions);
       }
 
-      const summaryLines = result.questions.map(
-        (q) =>
-          `"${q.question}" = "${result.answers[q.question] ?? "(no answer)"}"`,
-      );
+      const answered = Object.entries(result.answers)
+        .map(([q, a]) => `"${q}"="${a}"`)
+        .join(", ");
+      const skipped = result.questions.filter(
+        (q) => !(q.question in result.answers),
+      ).length;
+      // Same wording as ZCode's AskUserQuestion: full, partial and no-answer outcomes read unambiguously.
+      const text =
+        skipped > 0
+          ? `The user answered some questions and skipped ${skipped}. Provided answers: ${answered}. Continue with the provided answers and use your best judgment for the unanswered questions; do not invent user preferences.`
+          : `User has answered your questions: ${answered}. You can now continue with the user's answers in mind.`;
 
       return {
-        content: [{ type: "text", text: summaryLines.join("\n") }],
+        content: [{ type: "text", text }],
         details: result satisfies Result,
       };
     },

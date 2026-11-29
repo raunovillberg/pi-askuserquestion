@@ -9,10 +9,13 @@ Heavily inspired by the [`AskUserQuestion`](https://platform.claude.com/docs/en/
 ## Timeout (autonomous / AFK runs)
 
 By default the tool waits forever. A timeout makes it let go: with no answer in time it
-returns `cancelled: true, timedOut: true` and the text "the user is considered AFK … This is
-not an answer and not an approval", so an agent that assumes you are away can continue with
-work that is already authorized instead of blocking the run. The dialog shows a countdown
-("no answer in 4:32 → continue as AFK").
+returns `cancelled: true, timedOut: true` and the text "The user did not provide answers to
+these questions. Continue using your best judgment; do not treat this as a rejection or invent
+a user preference." (the same wording ZCode uses), so an agent that assumes you are away can
+continue instead of blocking the run. The dialog shows a countdown ("no answer in 4:32 →
+continue as AFK"). Answered questions also follow ZCode's wording: a full answer is
+"User has answered your questions: …", a partial one names how many were skipped and says to
+use your best judgment for those without inventing preferences.
 
 - Per call: `timeoutMs` (integer, ≥ 1000). `0` waits forever.
 - Default: settings `askUserQuestion.timeoutMs` — project `.pi/settings.json` overrides user
