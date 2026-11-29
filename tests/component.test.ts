@@ -1709,3 +1709,60 @@ describe("timeout", () => {
     }
   });
 });
+
+// ── Own answer: type immediately, leave with Up/Down from the text edge ──────
+
+const OTHER = {
+  question: "Pick one",
+  header: "Pick",
+  multiSelect: false,
+  options: [{ label: "A" }, { label: "B" }],
+};
+const SHIFT_ENTER = "\x1b\r"; // what the Editor treats as "insert newline"
+
+function otherRow(c: AskUserQuestionComponent) {
+  c.handleInput(INPUT.down); // A → B
+  c.handleInput(INPUT.down); // B → "Type your own answer…"
+}
+
+describe("own answer", () => {
+  it("typing on the own-answer row opens the editor with that character", () => {
+    const c = make([OTHER]);
+    otherRow(c);
+    c.handleInput("h");
+    c.handleInput("i");
+    const render = stripAnsi(c.render(80).join("\n"));
+    expect(render).toContain("✎");
+    c.handleInput(INPUT.enter); // submit the free text
+    expect(stripAnsi(c.render(80).join("\n"))).toContain("hi");
+  });
+
+  it("Up leaves the editor from the first line, keeps the draft and moves the cursor up", () => {
+    const c = make([OTHER]);
+    otherRow(c);
+    c.handleInput("hello");
+    c.handleInput(INPUT.up);
+    // Out of the editor, cursor back on B; the draft is still the pending answer.
+    c.handleInput(INPUT.down); // back to the own-answer row
+    c.handleInput(INPUT.enter); // Enter on a row with a saved draft confirms it
+    expect(stripAnsi(c.render(80).join("\n"))).toContain("hello");
+  });
+
+  it("Up/Down move inside multi-line text and only leave from its edges", () => {
+    const c = make([OTHER]);
+    otherRow(c);
+    c.handleInput("first");
+    c.handleInput(SHIFT_ENTER);
+    c.handleInput("second");
+    c.handleInput(INPUT.up); // line 2 → line 1: still editing
+    expect(stripAnsi(c.render(80).join("\n"))).toContain("✎");
+    c.handleInput(INPUT.down); // line 1 → line 2: still editing
+    expect(stripAnsi(c.render(80).join("\n"))).toContain("✎");
+    c.handleInput(INPUT.down); // past the last line: leaves the editor downwards (stays on the last row)
+    expect(stripAnsi(c.render(80).join("\n"))).not.toContain("✎");
+    c.handleInput(INPUT.enter); // the draft (both lines) is confirmed
+    const render = stripAnsi(c.render(80).join("\n"));
+    expect(render).toContain("first");
+    expect(render).toContain("second");
+  });
+});

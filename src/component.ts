@@ -37,6 +37,16 @@ interface QuestionState {
 type DisplayOption = Option & { isOther?: true };
 
 // ── AskUserQuestionComponent ──────────────────────────────────────────────────
+/** A plain printable run: no escape sequence, control character or the Space/Tab that opens the editor. */
+function isPrintable(data: string): boolean {
+  return (
+    data.length > 0 &&
+    !data.startsWith("\x1b") &&
+    !/[\x00-\x1f\x7f]/.test(data) &&
+    data !== " "
+  );
+}
+
 export class AskUserQuestionComponent implements Component {
   private questions: Question[];
   private theme: Theme;
@@ -331,7 +341,7 @@ export class AskUserQuestionComponent implements Component {
       const tabHint = this.isSingle ? "" : " · ←→ switch tabs";
       let actionHint: string;
       if (onOther) {
-        actionHint = "Space/Tab open editor";
+        actionHint = "type to answer · Space open editor";
       } else if (q.multiSelect) {
         actionHint = "Space toggle · Enter confirm";
       } else {
@@ -443,10 +453,15 @@ export class AskUserQuestionComponent implements Component {
     this.tui.requestRender();
   }
 
-  private exitEditMode(save: boolean): void {
+  /**
+   * `keepDraft`: leaving the editor by moving out (Up/Down past the text) keeps what was
+   * typed as the draft answer, so coming back with Enter confirms it; it is not confirmed yet.
+   */
+  private exitEditMode(save: boolean, keepDraft = false): void {
     const state = this.states[this.activeTab];
-    if (save) {
-      state.freeTextValue = this.editor.getText().trim();
+    const text = this.editor.getText().trim();
+    if (save || (keepDraft && text)) {
+      state.freeTextValue = text;
       // Free-text replaces any prior regular-option selection — clear the ✓ indicator
       state.selectedIndex = null;
     }
@@ -620,6 +635,19 @@ export class AskUserQuestionComponent implements Component {
         }
         return;
       }
+      // Up/Down move within multi-line text; only from the top/bottom line do they leave the editor.
+      const { line } = this.editor.getCursor();
+      const lastLine = this.editor.getLines().length - 1;
+      if (matchesKey(data, Key.up) && line === 0) {
+        this.exitEditMode(false, true);
+        this.moveCursor(-1);
+        return;
+      }
+      if (matchesKey(data, Key.down) && line === lastLine) {
+        this.exitEditMode(false, true);
+        this.moveCursor(1);
+        return;
+      }
       this.editor.handleInput(data);
       this.invalidate();
       this.tui.requestRender();
@@ -666,6 +694,14 @@ export class AskUserQuestionComponent implements Component {
     if (onOther) {
       if (matchesKey(data, Key.space) || matchesKey(data, Key.tab)) {
         this.enterEditMode();
+        return;
+      }
+      // Any printable character starts the answer right away: open the editor with it inserted.
+      if (isPrintable(data)) {
+        this.enterEditMode();
+        this.editor.handleInput(data);
+        this.invalidate();
+        this.tui.requestRender();
         return;
       }
       if (matchesKey(data, Key.enter) && state.freeTextValue !== null) {
