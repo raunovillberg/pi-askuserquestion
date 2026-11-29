@@ -1,3 +1,4 @@
+import { emitAttention, type QuestionSummary } from "./attention";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import {
   type Component,
@@ -45,6 +46,15 @@ function isPrintable(data: string): boolean {
     !/[\x00-\x1f\x7f]/.test(data) &&
     data !== " "
   );
+}
+
+function summarize(questions: Question[]): QuestionSummary[] {
+  return questions.map((q) => ({
+    header: q.header,
+    question: q.question,
+    options: q.options.map((o) => o.label),
+    multiSelect: q.multiSelect,
+  }));
 }
 
 export class AskUserQuestionComponent implements Component {
@@ -98,6 +108,14 @@ export class AskUserQuestionComponent implements Component {
       }, 1000);
       this.countdown.unref?.();
     }
+
+    emitAttention({
+      source: "askUserQuestion",
+      kind: "question",
+      cwd: process.cwd(),
+      questions: summarize(questions),
+      timeoutMs,
+    });
 
     this.states = questions.map(() => ({
       cursorIndex: 0,
@@ -535,6 +553,12 @@ export class AskUserQuestionComponent implements Component {
   private timedOut(): void {
     this.resolved = true;
     this.clearCountdown();
+    emitAttention({
+      source: "askUserQuestion",
+      kind: "question-timeout",
+      cwd: process.cwd(),
+      questions: summarize(this.questions),
+    });
     this.done({
       questions: this.questions,
       answers: {},

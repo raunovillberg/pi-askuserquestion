@@ -1766,3 +1766,79 @@ describe("own answer", () => {
     expect(render).toContain("second");
   });
 });
+
+// ── Attention events for other extensions ────────────────────────────────────
+
+describe("attention events", () => {
+  function collect() {
+    const got: unknown[] = [];
+    const listener = (p: unknown) => got.push(p);
+    process.on("pi:attention", listener);
+    return { got, stop: () => process.off("pi:attention", listener) };
+  }
+
+  it("announces the questions, with options and timeout, when the overlay opens", () => {
+    const c = collect();
+    try {
+      makeTimed(
+        [
+          {
+            question: "Pick one",
+            header: "Pick",
+            multiSelect: false,
+            options: [{ label: "yay" }, { label: "whee" }],
+          },
+        ],
+        () => {},
+        300_000,
+      );
+    } finally {
+      c.stop();
+    }
+    expect(c.got).toHaveLength(1);
+    expect(c.got[0]).toMatchObject({
+      source: "askUserQuestion",
+      kind: "question",
+      questions: [
+        {
+          header: "Pick",
+          question: "Pick one",
+          options: ["yay", "whee"],
+          multiSelect: false,
+        },
+      ],
+      timeoutMs: 300_000,
+    });
+  });
+
+  it("announces a timeout, and nothing when the user simply answers", () => {
+    const c = collect();
+    try {
+      const comp = makeTimed([singleSelect], () => {}, 300_000);
+      c.got.length = 0; // the "question" event from opening
+      comp.handleInput(INPUT.enter);
+      expect(c.got).toHaveLength(0);
+
+      vi.useFakeTimers();
+      try {
+        let now = 1_000_000;
+        makeTimed(
+          [singleSelect],
+          () => {},
+          60_000,
+          () => now,
+        );
+        c.got.length = 0;
+        now += 61_000;
+        vi.advanceTimersByTime(1000);
+        expect(c.got).toMatchObject([
+          { source: "askUserQuestion", kind: "question-timeout" },
+        ]);
+      } finally {
+        vi.useRealTimers();
+      }
+    } finally {
+      c.stop();
+    }
+  });
+});
