@@ -39,6 +39,14 @@ export const InputSchema = Type.Object({
     maxItems: 4,
     description: "1 to 4 questions to ask the user",
   }),
+  timeoutMs: Type.Optional(
+    Type.Integer({
+      minimum: 1000,
+      description:
+        "Give up after this many milliseconds without an answer and return timedOut: true " +
+        "(the user is considered AFK). Overrides the configured default; 0 waits forever.",
+    }),
+  ),
 });
 
 export type Option = Static<typeof OptionSchema>;
@@ -63,8 +71,12 @@ export const ResultSchema = Type.Object({
   // Cancelled: key absent (see cancelled flag)
   answers: Type.Record(Type.String(), Type.String()),
 
-  // True when the user pressed Esc before submitting
+  // True when the user pressed Esc before submitting, or when the question timed out
   cancelled: Type.Boolean(),
+
+  // True when no answer arrived within the timeout: treat the user as AFK and
+  // continue only with work that is already authorized. Never an approval.
+  timedOut: Type.Optional(Type.Boolean()),
 });
 
 export type Result = Static<typeof ResultSchema>;

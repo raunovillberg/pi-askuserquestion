@@ -1,7 +1,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { Key, matchesKey } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { AskUserQuestionComponent, type TUILike } from "../src/component.ts";
 import {
@@ -1615,5 +1615,82 @@ describe("coverage — component.ts gaps", () => {
     for (let i = 0; i < 10; i++) c.handleInput(INPUT.down);
     c.handleInput(INPUT.space); // enter edit mode → editor.render called in renderQuestionBody
     expect(() => c.render(80)).not.toThrow();
+  });
+});
+
+// ── Timeout (AFK) ─────────────────────────────────────────────────────────────
+
+function makeTimed(
+  questions: Question[],
+  done: (r: Result | null) => void,
+  timeoutMs: number,
+  now: () => number = Date.now,
+): AskUserQuestionComponent {
+  return new AskUserQuestionComponent(
+    questions,
+    mockTui as TUILike,
+    mockTheme as unknown as Theme,
+    done,
+    timeoutMs,
+    now,
+  );
+}
+
+describe("timeout", () => {
+  it("shows a countdown in the footer and nothing without a timeout", () => {
+    let now = 1_000_000;
+    const c = makeTimed(
+      [singleSelect],
+      () => {},
+      300_000,
+      () => now,
+    );
+    const footer = c.render(120).find((l) => l.includes("Esc cancel")) ?? "";
+    expect(footer).toContain("no answer in 5:00");
+    expect(footer).toContain("continue as AFK");
+    expect(
+      make([singleSelect])
+        .render(120)
+        .find((l) => l.includes("Esc cancel")),
+    ).not.toContain("no answer");
+  });
+
+  it("resolves as cancelled + timedOut with no answers once the deadline passes", () => {
+    vi.useFakeTimers();
+    try {
+      let now = 1_000_000;
+      const result = new Promise<Result | null>((resolve) => {
+        makeTimed([singleSelect], resolve, 60_000, () => now);
+      });
+      now += 61_000;
+      vi.advanceTimersByTime(1000);
+      return expect(result).resolves.toEqual({
+        questions: [singleSelect],
+        answers: {},
+        cancelled: true,
+        timedOut: true,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a submit before the deadline resolves normally and stops the countdown", () => {
+    vi.useFakeTimers();
+    try {
+      let now = 1_000_000;
+      const result = new Promise<Result | null>((resolve) => {
+        const c = makeTimed([singleSelect], resolve, 60_000, () => now);
+        c.handleInput(INPUT.enter);
+      });
+      now += 120_000;
+      vi.advanceTimersByTime(2000);
+      return expect(result).resolves.toMatchObject({
+        cancelled: false,
+        answers: { "Which database should we use?": "PostgreSQL" },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

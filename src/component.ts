@@ -54,16 +54,36 @@ export class AskUserQuestionComponent implements Component {
   // Guard: prevent done() being called more than once
   private resolved: boolean = false;
 
+  /** When set, the question resolves itself with timedOut once this wall-clock instant passes. */
+  private deadline?: number;
+  private countdown?: NodeJS.Timeout;
+  private now: () => number;
+
   constructor(
     questions: Question[],
     tui: TUILike,
     theme: Theme,
     done: (result: Result | null) => void,
+    timeoutMs = 0,
+    now: () => number = Date.now,
   ) {
     this.questions = questions;
     this.tui = tui;
     this.theme = theme;
     this.done = done;
+    this.now = now;
+    if (timeoutMs > 0) {
+      this.deadline = now() + timeoutMs;
+      // Re-render once a second so the countdown moves; unref so it never keeps the
+      // process alive, and clear it on every resolve path below.
+      this.countdown = setInterval(() => {
+        if (this.resolved) return this.clearCountdown();
+        if (this.deadline !== undefined && this.now() >= this.deadline)
+          this.timedOut();
+        else this.tui.requestRender();
+      }, 1000);
+      this.countdown.unref?.();
+    }
 
     this.states = questions.map(() => ({
       cursorIndex: 0,
@@ -313,7 +333,14 @@ export class AskUserQuestionComponent implements Component {
       } else {
         actionHint = "Enter select";
       }
-      add(t.fg("dim", ` ↑↓ navigate · ${actionHint}${tabHint} · Esc cancel`));
+      const remaining = this.remainingLabel();
+      const afkHint = remaining
+        ? t.fg("warning", ` · no answer in ${remaining} → continue as AFK`)
+        : "";
+      add(
+        t.fg("dim", ` ↑↓ navigate · ${actionHint}${tabHint} · Esc cancel`) +
+          afkHint,
+      );
     }
   }
 
@@ -461,14 +488,40 @@ export class AskUserQuestionComponent implements Component {
     this.tui.requestRender();
   }
 
+  private clearCountdown(): void {
+    if (this.countdown) clearInterval(this.countdown);
+    this.countdown = undefined;
+  }
+
+  /** m:ss until the deadline, or null when there is no timeout. */
+  private remainingLabel(): string | null {
+    if (this.deadline === undefined) return null;
+    const s = Math.max(0, Math.ceil((this.deadline - this.now()) / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  }
+
   private submit(): void {
     this.resolved = true;
+    this.clearCountdown();
     this.done(this.buildResult());
   }
 
   private cancel(): void {
     this.resolved = true;
+    this.clearCountdown();
     this.done(null);
+  }
+
+  /** Nobody answered in time: resolve as AFK, with no answers and never as an approval. */
+  private timedOut(): void {
+    this.resolved = true;
+    this.clearCountdown();
+    this.done({
+      questions: this.questions,
+      answers: {},
+      cancelled: true,
+      timedOut: true,
+    });
   }
 
   private buildResult(): Result {

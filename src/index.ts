@@ -14,6 +14,26 @@ function cancelledResult(questions: Question[]) {
   };
 }
 
+/** Per-call timeoutMs wins; then settings `askUserQuestion.timeoutMs` (project over user); then env. 0 or absent waits forever. */
+function resolveTimeoutMs(pi: ExtensionAPI, requested?: number): number {
+  if (requested !== undefined) return requested;
+  // getSettings exists on current Pi; older hosts only expose the env fallback.
+  const settings = (
+    pi as unknown as { getSettings?: () => Record<string, unknown> }
+  ).getSettings?.();
+  const fromSettings = (
+    settings?.askUserQuestion as { timeoutMs?: unknown } | undefined
+  )?.timeoutMs;
+  if (
+    typeof fromSettings === "number" &&
+    Number.isFinite(fromSettings) &&
+    fromSettings >= 0
+  )
+    return fromSettings;
+  const fromEnv = Number(process.env.ASK_USER_QUESTION_TIMEOUT_MS);
+  return Number.isFinite(fromEnv) && fromEnv >= 0 ? fromEnv : 0;
+}
+
 export default function (pi: ExtensionAPI) {
   // Deactivate the tool for this session so the LLM won't retry, then fail.
   function disableTool(): never {
@@ -76,11 +96,30 @@ Always use this tool instead of asking questions in plain text — it provides a
             tui,
             theme,
             finish,
+            resolveTimeoutMs(pi, params.timeoutMs),
           );
         });
 
       if (result === undefined) {
         disableTool();
+      }
+
+      if (result?.timedOut) {
+        const minutes = Math.round(
+          resolveTimeoutMs(pi, params.timeoutMs) / 60_000,
+        );
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                `No answer within ${minutes} min: the user is considered AFK (timedOut: true). ` +
+                "This is not an answer and not an approval. Continue only with work that is already authorized; " +
+                "park anything that needed the user's choice and say so in your report.",
+            },
+          ],
+          details: result satisfies Result,
+        };
       }
 
       if (result === null || result.cancelled) {
@@ -122,7 +161,14 @@ Always use this tool instead of asking questions in plain text — it provides a
       }
 
       if (details.cancelled) {
-        return new TruncatedText(theme.fg("warning", "Cancelled"), 0, 0);
+        return new TruncatedText(
+          theme.fg(
+            "warning",
+            details.timedOut ? "No answer in time (AFK)" : "Cancelled",
+          ),
+          0,
+          0,
+        );
       }
 
       // One TruncatedText per question — each line item truncated independently

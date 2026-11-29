@@ -6,6 +6,23 @@ Heavily inspired by the [`AskUserQuestion`](https://platform.claude.com/docs/en/
 
 ---
 
+## Timeout (autonomous / AFK runs)
+
+By default the tool waits forever. A timeout makes it let go: with no answer in time it
+returns `cancelled: true, timedOut: true` and the text "the user is considered AFK … This is
+not an answer and not an approval", so an agent that assumes you are away can continue with
+work that is already authorized instead of blocking the run. The dialog shows a countdown
+("no answer in 4:32 → continue as AFK").
+
+- Per call: `timeoutMs` (integer, ≥ 1000). `0` waits forever.
+- Default: settings `askUserQuestion.timeoutMs` — project `.pi/settings.json` overrides user
+  settings, so one repo can run autonomously while others still wait:
+
+  ```json
+  { "askUserQuestion": { "timeoutMs": 300000 } }
+  ```
+- Fallback: env `ASK_USER_QUESTION_TIMEOUT_MS`.
+
 ## What it looks like
 
 **Single question — single select**
