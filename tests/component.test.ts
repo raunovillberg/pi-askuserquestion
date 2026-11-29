@@ -1655,6 +1655,21 @@ describe("timeout", () => {
     ).not.toContain("no answer");
   });
 
+  it("the footer countdown advances between renders", () => {
+    let now = 1_000_000;
+    const c = makeTimed(
+      [singleSelect],
+      () => {},
+      300_000,
+      () => now,
+    );
+    const footer = () => c.render(120).find((l) => l.includes("no answer in"));
+    expect(footer()).toContain("no answer in 5:00");
+    now += 30_000;
+    c.invalidate();
+    expect(footer()).toContain("no answer in 4:30");
+  });
+
   it("resolves as cancelled + timedOut with no answers once the deadline passes", () => {
     vi.useFakeTimers();
     try {

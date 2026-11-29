@@ -80,7 +80,11 @@ export class AskUserQuestionComponent implements Component {
         if (this.resolved) return this.clearCountdown();
         if (this.deadline !== undefined && this.now() >= this.deadline)
           this.timedOut();
-        else this.tui.requestRender();
+        else {
+          // render() caches its lines by width; drop the cache or the countdown stays frozen.
+          this.invalidate();
+          this.tui.requestRender();
+        }
       }, 1000);
       this.countdown.unref?.();
     }
