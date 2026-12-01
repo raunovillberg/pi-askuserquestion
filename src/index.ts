@@ -3,6 +3,10 @@ import { Box, TruncatedText } from "@earendil-works/pi-tui";
 
 import { AskUserQuestionComponent } from "./component.ts";
 import { InputSchema, type Question, type Result } from "./schema.ts";
+import {
+  resolveTimeoutMs as resolveConfiguredTimeoutMs,
+  type TimeoutSettings,
+} from "./timeout.ts";
 import { validateUniqueness } from "./validate.ts";
 
 const TOOL_NAME = "ask_user_question";
@@ -18,24 +22,16 @@ function cancelledResult(questions: Question[]) {
 const NO_ANSWERS_TEXT =
   "The user did not provide answers to these questions. Continue using your best judgment; do not treat this as a rejection or invent a user preference.";
 
-/** Per-call timeoutMs wins; then settings `askUserQuestion.timeoutMs` (project over user); then env. 0 or absent waits forever. */
+/** Per-call timeoutMs wins, bounded by settings `askUserQuestion.maxTimeoutMs` (project over user); then settings `timeoutMs`; then env. 0 or absent waits forever. */
 function resolveTimeoutMs(pi: ExtensionAPI, requested?: number): number {
-  if (requested !== undefined) return requested;
   // getSettings exists on current Pi; older hosts only expose the env fallback.
   const settings = (
     pi as unknown as { getSettings?: () => Record<string, unknown> }
   ).getSettings?.();
-  const fromSettings = (
-    settings?.askUserQuestion as { timeoutMs?: unknown } | undefined
-  )?.timeoutMs;
-  if (
-    typeof fromSettings === "number" &&
-    Number.isFinite(fromSettings) &&
-    fromSettings >= 0
-  )
-    return fromSettings;
-  const fromEnv = Number(process.env.ASK_USER_QUESTION_TIMEOUT_MS);
-  return Number.isFinite(fromEnv) && fromEnv >= 0 ? fromEnv : 0;
+  return resolveConfiguredTimeoutMs(
+    settings?.askUserQuestion as TimeoutSettings | undefined,
+    requested,
+  );
 }
 
 export default function (pi: ExtensionAPI) {

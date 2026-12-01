@@ -25,6 +25,13 @@ use your best judgment for those without inventing preferences.
   { "askUserQuestion": { "timeoutMs": 300000 } }
   ```
 - Fallback: env `ASK_USER_QUESTION_TIMEOUT_MS`.
+- Cap: settings `askUserQuestion.maxTimeoutMs` bounds every wait, whatever the call or the
+  default says — a model that passes an hour, or asks to wait forever, gets the cap. Absent or
+  `0` is no cap. For a project that must never block a run for long:
+
+  ```json
+  { "askUserQuestion": { "timeoutMs": 300000, "maxTimeoutMs": 300000 } }
+  ```
 
 ## What it looks like
 

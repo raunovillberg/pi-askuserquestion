@@ -44,7 +44,8 @@ export const InputSchema = Type.Object({
       minimum: 1000,
       description:
         "Give up after this many milliseconds without an answer and return timedOut: true " +
-        "(the user is considered AFK). Overrides the configured default; 0 waits forever.",
+        "(the user is considered AFK). Overrides the configured default, within the configured " +
+        "askUserQuestion.maxTimeoutMs; 0 waits forever unless capped.",
     }),
   ),
 });
